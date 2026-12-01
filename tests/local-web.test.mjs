@@ -82,7 +82,7 @@ test('web rejects retired modes and external bind options before starting', asyn
     ['--hosted'], ['--ui', 'https://example.invalid'], ['--host', '0.0.0.0'],
     ['--bind=0.0.0.0'], ['--hostname', '::'], ['--listen', '0.0.0.0'],
   ]) {
-    await assert.rejects(cli(root, {}, 'web', '--no-open', ...args), error =>
+    await assert.rejects(cli(root, {}, '--no-color', 'web', '--no-open', ...args), error =>
       error.code === 1 && /지원하지 않는 웹 옵션/.test(error.stderr) && !error.stdout.includes('문서 웹:'));
   }
 });
