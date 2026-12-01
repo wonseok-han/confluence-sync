@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.11
+
+- 공개 웹 서비스를 종료했습니다.
+- `npm install -g @wonseok-han/confluence-sync@2.0.11`로 설치 또는 업데이트하고, CLI는 터미널에서 `csync`로 사용하세요.
+- 웹 화면은 문서 폴더에서 `csync web --base .`을 실행한 뒤 [http://localhost:4318](http://localhost:4318)에서 여세요.
+
 ## 2.0.10
 
 - Pull로 제목이 대괄호로 시작하는 Confluence 페이지를 가져올 때 Markdown 문서의 YAML 속성을 읽을 수 없던 문제를 수정했습니다.

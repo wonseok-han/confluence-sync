@@ -6,7 +6,6 @@ import {toStorage} from '../dist/documents/markdown.js';
 import {attachmentMapper} from '../dist/conversion/attachments.js';
 import {extractPdfPages} from '../dist/conversion/pdf-pages.js';
 import {workspace} from './helpers/fixtures.mjs';
-import {validateWorkspace} from '../dist/web/hosted-files.js';
 
 test('Confluence navigation paths are distinct from local, embedded and traversal paths',()=>{
  for(const path of ['/wiki/spaces/TEST/pages/201/Report','/wiki/spaces/TEST/overview','/wiki/display/~712020%3Auser','/wiki/spaces/TEST/pages/201/report.pdf#page=1','/wiki/plugins/recently-updated/changes.action?startIndex=10'])assert.equal(isConfluenceWebPath(path),true,path);
@@ -15,7 +14,6 @@ test('Confluence navigation paths are distinct from local, embedded and traversa
 test('Confluence links stay hyperlinks through conversion and never become local attachments',async t=>{
  const href='/wiki/spaces/TEST/pages/201/report.pdf#page=1',text=`[Report](${href})`;
  const {root}=workspace(t,{'README.md':text,'private.pdf':'private test data'});
- await validateWorkspace([{root,virtual:'/workspace/docs'}],false);
  let rewrites=0;
  const rendered=toStorage(text,'README.md',{},root,{rewriteHref:()=>{rewrites++;return join(root,'private.pdf')}});
  assert.equal(rewrites,0);assert.deepEqual(rendered.attachments,[]);assert.match(rendered.storage,/href="\/wiki\/spaces\/TEST\/pages\/201\/report.pdf#page=1"/);
