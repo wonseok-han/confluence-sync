@@ -30,7 +30,11 @@ try {
       case 'fetch': await withProgress('원격 페이지 메타데이터 확인', () => runFetch(argv)); break;
       case 'restore': await withProgress('선택한 로컬 문서를 원격에서 복구', () => runRestore(argv)); break;
       case 'pull': await withProgress('Confluence 문서 가져오기', () => runPull(argv)); break;
-      case 'web': { const { runWeb } = await import('../web/server.js'); await runWeb(argv); break; }
+      case 'web': {
+        const { runWeb } = await import('../web/server.js');
+        await runWeb(argv.filter(arg => arg !== '--no-color').slice(1));
+        break;
+      }
       case undefined:
         if (!argv.length) { printHelp(); break; }
         throw new Error('실행할 명령을 지정하세요. 업로드: csync push, 가져오기: csync pull, 도움말: csync --help');

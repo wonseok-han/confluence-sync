@@ -10,9 +10,16 @@ Obsidian의 위키링크·콜아웃·각주와 이미지·PDF 첨부도 지원�
 
 ## 웹으로 시작하기
 
-**[웹 열기](https://confluence-sync-six.vercel.app/)** · CLI 설치 없이 데스크톱 Chrome·Edge에서 사용합니다.
+패키지를 설치한 뒤 문서 폴더에서 로컬 웹을 실행합니다.
 
-1. **문서 폴더 열기**로 로컬 문서 폴더를 선택하고 읽기·쓰기 권한을 허용합니다.
+```bash
+npm install -g @wonseok-han/confluence-sync
+csync web --base .
+```
+
+브라우저에서 [http://localhost:4318](http://localhost:4318)을 엽니다.
+
+1. **기준 폴더 변경…** 또는 경로 입력으로 로컬 문서 폴더를 바꿀 수 있습니다.
 2. **Confluence → .env 연결 설정**에서 설정 파일을 선택합니다. 샘플 다운로드와 API 토큰 발급 가이드를 제공하며, 처음 사용하는 폴더는 **스페이스 연결**을 누릅니다.
 3. **Fetch → Pull**로 원격 문서를 확인하고 가져옵니다.
 4. 보낼 문서만 체크한 뒤 **업로드 미리보기 → Confluence에 업로드**를 누릅니다.

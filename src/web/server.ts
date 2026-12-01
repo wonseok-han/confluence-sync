@@ -15,14 +15,7 @@ import { readPkgVersion } from '../shared/version.js';
 const execute = promisify(execFile);
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
 
-export function deployedUi(value: string): URL {
-  const url = new URL(value);
-  if (url.username || url.password || url.pathname !== '/' || url.search || url.hash || (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['127.0.0.1','localhost','[::1]'].includes(url.hostname)))) throw new Error('--ui에는 경로·쿼리 없는 HTTPS 웹 주소를 지정하세요. 로컬 개발 주소는 HTTP도 가능합니다.');
-  return url;
-}
-export async function startWeb(options: { start?: string; port?: number; ui?: string; pickFolder?: typeof chooseFolder; syncRunner?: SyncRunner } = {}) {
-  const ui = options.ui ? deployedUi(options.ui) : undefined;
-  const remoteToken = ui ? randomBytes(32).toString('hex') : undefined;
+export async function startWeb(options: { start?: string; port?: number; pickFolder?: typeof chooseFolder; syncRunner?: SyncRunner } = {}) {
   const start = await realpath(resolve(options.start ?? homedir()));
   if (!(await stat(start)).isDirectory()) throw new Error('시작 경로가 폴더가 아닙니다.');
   const token = randomBytes(32).toString('hex');
@@ -47,24 +40,9 @@ export async function startWeb(options: { start?: string; port?: number; ui?: st
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Content-Security-Policy', `default-src 'self'; script-src 'self' 'nonce-${previewNonce}'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src 'self'; font-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`);
-    const remote = !!req.headers.origin && req.headers.origin === ui?.origin;
     if (!req.headers.host || !allowedHosts.has(req.headers.host)
-      || (req.headers.origin && !remote && req.headers.origin !== `http://${req.headers.host}`)) {
+      || (req.headers.origin && req.headers.origin !== `http://${req.headers.host}`)) {
       json(403, { error: '이 웹 화면에서만 요청할 수 있습니다.' }); return;
-    }
-    if (remote) {
-      res.setHeader('Access-Control-Allow-Origin', ui!.origin);
-      res.setHeader('Vary', 'Origin');
-      if (!req.url?.startsWith('/api/')) { json(403, {error:'로컬 API만 연결할 수 있습니다.'}); return; }
-      if (req.method === 'OPTIONS') {
-        const headers = String(req.headers['access-control-request-headers'] ?? '').toLowerCase().split(',').map(s=>s.trim()).filter(Boolean);
-        if (!['GET','POST'].includes(String(req.headers['access-control-request-method'])) || headers.some(h=>!['x-csync-token','content-type'].includes(h))) { json(403, {error:'허용되지 않은 연결 요청입니다.'}); return; }
-        res.setHeader('Access-Control-Allow-Methods','GET, POST');
-        res.setHeader('Access-Control-Allow-Headers','X-Csync-Token, Content-Type');
-        if (req.headers['access-control-request-private-network'] === 'true') res.setHeader('Access-Control-Allow-Private-Network','true');
-        res.writeHead(204); res.end(); return;
-      }
-      if (req.headers['x-csync-token'] !== remoteToken) { json(403, {error:'로컬 실행기 연결이 만료되었습니다. 실행기의 연결 링크로 다시 연결하세요.'}); return; }
     }
     try {
       const url = new URL(req.url ?? '/', origin);
@@ -79,8 +57,8 @@ export async function startWeb(options: { start?: string; port?: number; ui?: st
         res.setHeader('Content-Type', types[extname(path)]);
         res.end(await readFile(path)); return;
       }
-      if (!remote && req.headers['x-csync-token'] !== token) { json(403, { error: '페이지를 새로고침해 주세요.' }); return; }
-      if (req.method === 'GET' && url.pathname === '/api/connection') { json(200, {version:readPkgVersion(), mode:remote?'connector':'local'}); return; }
+      if (req.headers['x-csync-token'] !== token) { json(403, { error: '페이지를 새로고침해 주세요.' }); return; }
+      if (req.method === 'GET' && url.pathname === '/api/connection') { json(200, {version:readPkgVersion(), mode:'local'}); return; }
       let body;
       if (req.method === 'POST') {
         if (!req.headers['content-type']?.startsWith('application/json')) { json(415, {error: 'JSON 요청이 필요합니다.'}); return; }
@@ -117,23 +95,31 @@ export async function startWeb(options: { start?: string; port?: number; ui?: st
       server.close(); throw error;
     }
   }
-  if (ui) ui.hash = new URLSearchParams({csyncEndpoint:origin, csyncToken:remoteToken!}).toString();
-  return { server, url: origin, token, isRunning:api.isRunning, connectUrl:ui?.href };
+  return { server, url: origin, token };
 }
 
 export async function runWeb(argv: string[]) {
-  if(argv.includes('--hosted')){const {runHostedWeb}=await import('./hosted.js');return runHostedWeb(argv);}
-  const value = (name: string) => { const i = argv.indexOf(name); return i < 0 ? undefined : argv[i + 1]; };
-  const port = Number(value('--port') ?? 4318);
+  let start: string | undefined;
+  let port = 4318;
+  let noOpen = false;
+  for (let index = 0; index < argv.length; index++) {
+    const arg = argv[index];
+    if (arg === '--no-open') {
+      noOpen = true;
+      continue;
+    }
+    if (arg !== '--base' && arg !== '--port') throw new Error(`지원하지 않는 웹 옵션입니다: ${arg}. csync web --help를 확인하세요.`);
+    const value = argv[++index];
+    if (!value || value.startsWith('-')) throw new Error(`${arg}의 값을 지정하세요.`);
+    if (arg === '--base') start = value;
+    else port = Number(value);
+  }
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('--port는 1~65535 사이의 숫자여야 합니다.');
-  const ui = value('--ui');
-  if (argv.includes('--ui') && !ui) throw new Error('--ui 뒤에 배포 웹 주소를 지정하세요.');
-  const { url, server, connectUrl } = await startWeb({ start: value('--base'), port, ui });
+  const { url, server } = await startWeb({ start, port });
   console.log(`문서 웹: ${url}\n로컬 주소: ${url.replace('127.0.0.1', 'localhost')}\n종료: Ctrl+C`);
-  if (connectUrl) console.log(`배포 웹 연결: ${connectUrl}\n이 웹에 로컬 파일 작업 권한을 부여합니다. 연결 링크는 공유하지 마세요. csync 종료 시 연결 권한도 만료됩니다.`);
-  if (!argv.includes('--no-open')) {
+  if (!noOpen) {
     const command = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'explorer.exe' : 'xdg-open';
-    const child = spawn(command, [connectUrl ?? url], { stdio: 'ignore' });
+    const child = spawn(command, [url], { stdio: 'ignore' });
     child.on('error', () => console.log('브라우저 자동 열기에 실패했습니다. 위 주소로 접속해 주세요.'));
     child.unref();
   }

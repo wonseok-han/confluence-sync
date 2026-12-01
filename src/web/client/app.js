@@ -1,5 +1,4 @@
 import { createActivity, describeRequest } from './activity.js';
-import { createConnection } from './connection.js';
 import { createOverwriteDialog } from './overwrite-dialog.js';
 import { initSnackbars } from './snackbar.js';
 import { initHelp } from './help.js';
@@ -12,7 +11,7 @@ import { initTableFormatting } from './table-format.js';
 const $ = id => document.getElementById(id);
 const notify = initSnackbars();
 const activity = createActivity();
-const connection = createConnection();
+const token = document.querySelector('meta[name="csync-token"]').content;
 const confirmOverwrite = createOverwriteDialog();
 let folder, parent, entries = [], base = null, file = null, output = null, busy = false, navigation = 0;
 let searchResults = null, searchRoot = null, searching = false, searchMessage = '';
@@ -35,21 +34,14 @@ let restoring = true;
 let workspaces = { convert: {}, sync: {} };
 const explorerState = () => ({ base, folder, file, selectedDirectory, baseInput: $('base-input').value, expanded: [...expanded] });
 const preferencesKey = 'csync.workspace.v1';
-function outputPath() {
-  const input = $('out-input');
-  return connection.browser ? input.dataset.path || '' : input.value;
-}
-function setOutputPath(path) {
-  const input = $('out-input');
-  if (connection.browser) input.dataset.path = path;
-  input.value = connection.browser ? connection.folderName(path) : path;
-}
-function savePreferences(nextMode) {
+const outputPath = () => $('out-input').value;
+function setOutputPath(path) { $('out-input').value = path; }
+function savePreferences() {
   if (restoring) return;
   workspaces[mode] = explorerState();
   try {
     localStorage.setItem(preferencesKey, JSON.stringify({
-      workspaces, mode: nextMode==='convert'||nextMode==='sync'?nextMode:mode,
+      workspaces, mode,
       referenceRoots: $('sync-references').value, out: outputPath(),
       convertScope: convertKind, direction: $('direction').value, fix: $('fix').checked,
       verify: $('sync-verify').checked, pullFormat: $('sync-pull-format').value,
@@ -74,17 +66,12 @@ function displayMode(next) {
   }
   $('choose-base').lastChild.textContent = '기준 폴더 변경…';
   $('base-input').setAttribute('aria-label', mode === 'sync' ? 'Confluence 작업 기준 폴더 경로' : '변환 기준 폴더 경로');
-  $('workspace-note').textContent = connection.standalone ? '파일과 변환은 브라우저에서 처리하며, Confluence 요청만 중계 API로 전달합니다.' : connection.browser ? '파일은 브라우저에서 읽고 저장하며, 변환·Confluence 작업은 서버의 임시 공간에서 처리합니다.' : mode === 'sync' ? '원격 변경은 위에서 가져오고, 업로드할 문서는 체크 후 미리보기하세요.' : '변환은 이 컴퓨터에서 처리됩니다.';
+  $('workspace-note').textContent = mode === 'sync' ? '원격 변경은 위에서 가져오고, 업로드할 문서는 체크 후 미리보기하세요.' : '변환은 이 컴퓨터에서 처리됩니다.';
   if (mode === 'convert') editor?.layout();
 }
 async function showMode(next) {
   if (next === mode || busy) return;
   savePreferences();
-  if(connection.browser){
-    savePreferences(next);
-    if(loadPreferences().mode!==next){status('탭 전환을 위해 브라우저의 사이트 저장소를 허용해 주세요.',true);return;}
-    location.reload();return;
-  }
   restoring = true; busy = true;
   displayMode(next);
   let warning;
@@ -136,12 +123,14 @@ $('next-change').onclick = () => editor?.goToDiff('next');
 $('side-by-side').onchange = () => editor?.updateOptions({ renderSideBySide: $('side-by-side').checked });
 
 async function api(path, body, signal, options) {
+  if (!path.startsWith('/api/')) throw new Error('로컬 API 경로를 확인하세요.');
   const description = describeRequest(path, body, options);
   const loading = description && activity.begin(description);
   try {
-    if(path!=='/api/sync/staging' && !(connection.browser && path==='/api/pick-folder'))await syncUI?.waitForLocalCheck();
-    const response = await connection.request(path, {
-      signal, method: body ? 'POST' : 'GET', headers: { ...(body ? { 'Content-Type': 'application/json' } : {}) },
+    if (path !== '/api/sync/staging')await syncUI?.waitForLocalCheck();
+    const response = await fetch(path, {
+      credentials: 'omit', redirect: 'error',
+      signal, method: body ? 'POST' : 'GET', headers: { 'X-Csync-Token': token, ...(body ? { 'Content-Type': 'application/json' } : {}) },
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
     const data = await response.json();
@@ -166,7 +155,6 @@ function reset() {
 }
 const inside = (root, path) => path === root || path.startsWith(root.endsWith('/') ? root : root + '/') || path.startsWith(root.endsWith('\\') ? root : root + '\\');
 function controls() {
-  $('local-disconnect').disabled=busy;
   documentPreview.update();
   for (const id of ['preview', 'save', 'next-document']) $(id).disabled = busy || !file;
   for (const id of [ 'preview-document', 'tab-convert', 'tab-sync', 'choose-base', 'apply-base', 'base-input', 'base-home', 'up', 'choose-out', 'out-input', 'direction', 'fix', 'search']) $(id).disabled = busy;
@@ -174,7 +162,7 @@ function controls() {
   const root = base || folder;
   const inPlace = !!root && outputPath() === root;
   $('convert-save-mode').textContent=inPlace?'원본 덮어쓰기':'별도 폴더 저장';
-  $('out-mode-hint').textContent=inPlace?'원본 덮어쓰기 · 확인 후 저장':connection.browser?'별도 폴더 또는 원본 덮어쓰기':'선택 사항';
+  $('out-mode-hint').textContent=inPlace?'원본 덮어쓰기 · 확인 후 저장':'선택 사항';
   $('root-name').textContent = root ? root.split(/[\\/]/).filter(Boolean).pop() || root : '폴더를 선택하세요';
   $('root-path').textContent = root || '아직 설정되지 않았습니다.';
   $('root-purpose').textContent = mode === 'sync' ? 'Push · Pull 기준' : '변환 기준';
@@ -293,19 +281,6 @@ async function pickFolder(kind) {
   try {
     const data = await api('/api/pick-folder', { kind, start: kind === 'base' ? base || folder : outputPath() || parent });
     if (data.path) {
-      if (kind === 'base' && connection.browser) {
-        // The previous session's paths and mounts cannot be restored in the new one.
-        navigation++; clearSearch();
-        base = folder = data.path; parent = undefined; file = null; selectedDirectory = false;
-        entries = []; treeCache = new Map(); expanded = new Set(); treeLoading = new Set();
-        $('base-input').value = data.path;
-        if(mode==='convert')setOutputPath('');
-        else $('sync-references').value = '';
-        workspaces[mode] = {};
-        savePreferences();
-        location.reload();
-        return;
-      }
       if (kind === 'base') await browse(data.path, true);
       else { setOutputPath(data.path); reset(); }
     } else status('폴더 선택을 취소했습니다.');
@@ -405,7 +380,7 @@ async function convert(preview) {
     $('preview-count').textContent = `전체 ${data.documentCount}개 변환 · ${previews.length}개 본문 비교`;
     showPreview(0);
     $('log').textContent = data.log; $('details').hidden = false; output = data.output;
-    if (output) { $('output').textContent = connection.browser ? connection.folderName(output) || output : output; $('result').hidden = false; }
+    if (output) { $('output').textContent = output; $('result').hidden = false; }
     if (preview) status('미리보기 완료. 출력 위치를 확인하고 저장하세요.', false, 'success');
     else if (data.saved && data.saved.created === 0 && data.saved.overwritten === 0) {
       status(`기존 출력과 내용이 같아 저장하지 않았습니다. 파일 ${data.saved.reused}개를 그대로 재사용했습니다.`, false, 'success');
@@ -424,7 +399,7 @@ $('next-document').onclick = () => {
 };
 $('preview').onclick = () => convert(true); $('save').onclick = () => convert(false);
 $('open').onclick = async () => {
-  try { const result=await api('/api/open', { path: output }); if(connection.browser)status(`선택한 출력 폴더 (${result.name})에 저장했습니다.`); }
+  try { await api('/api/open', { path: output }); }
   catch (error) { status('폴더를 열 수 없습니다. 위 저장 경로를 이용해 주세요. ' + error.message, true); }
 };
 syncUI = initSync({ activity,
@@ -507,16 +482,12 @@ async function restoreWorkspace() {
     : { convert: { base: saved.base, folder: saved.folder, file: saved.file, baseInput: saved.baseInput },
         sync: { base: saved.base, folder: saved.folder, file: saved.file, baseInput: saved.baseInput } };
   const activeMode=saved.mode === 'sync' ? 'sync' : 'convert';
-  if(connection.browser&&connection.newBaseSelected?.()){
-    workspaces[activeMode]={};
-    if(activeMode==='convert')setOutputPath('');else $('sync-references').value='';
-  }
   $('direction').onchange(); displayMode(activeMode);
   let warning;
   try { warning = await restoreExplorer(workspaces[mode]); }
   finally { restoring = false; busy = false; controls(); render(); }
-  if(!connection.browser||mode==='sync')await syncUI.resume();
+  await syncUI.resume();
   if (warning) status(warning, true);
 }
 
-connection.ready.then(restoreWorkspace).then(() => { const stop=syncUI.watch(); window.addEventListener('pagehide',stop,{once:true}); }).catch(error=>notify(error.message,'error'));
+restoreWorkspace().then(() => { const stop=syncUI.watch(); window.addEventListener('pagehide',stop,{once:true}); }).catch(error=>notify(error.message,'error'));

@@ -1,10 +1,10 @@
-/** Transport-independent workspace routes, shared by the Node server and browser worker. */
+/** Routes for the local workspace. */
 import { randomBytes, createHash } from 'node:crypto';
 import { readdir, realpath, stat, lstat, readFile, mkdtemp, rm } from 'node:fs/promises';
 import { resolve, dirname, basename, join, relative } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
 import { collectMarkdown } from '../documents/catalog.js';
-import { createWebSync, type SyncRunner, type Imported } from './sync.js';
+import { createWebSync, type SyncRunner } from './sync.js';
 import { previewDocument } from './preview.js';
 import { createTableFormatting } from './table-format.js';
 import { within, canonical, publishOutput, OverwriteRequired } from './output.js';
@@ -12,14 +12,13 @@ const message = (error: unknown) => error instanceof Error ? error.message : Str
 
 export function createWorkspaceApi(options: {
   start: string; previewNonce?: string; syncRunner?: SyncRunner;
-  connectionImports?: [string, Imported][];
   convert: (args: string[]) => Promise<{stdout: string}>;
   open: (path: string) => Promise<void>;
   pickFolder: (start: string, label: string) => Promise<string | null>;
 }) {
   const start = options.start, previewNonce = options.previewNonce ?? randomBytes(24).toString('hex');
   const tableFormatting = createTableFormatting();
-  const sync = createWebSync(options.syncRunner, options.connectionImports);
+  const sync = createWebSync(options.syncRunner);
   const results = new Set<string>();
   let busy: string | null = null, picking = false;
   const conflictMessage = () => {
@@ -29,8 +28,6 @@ export function createWorkspaceApi(options: {
     return `${name} 작업이 진행 중입니다. 완료 후 다시 시도해 주세요.`;
   };
   return {
-    connectionImports: sync.connectionImports,
-    isRunning: () => Boolean(busy || sync.running()),
     async request(method: string, url: URL, body?: any) {
       let response: {status: number; body: any} = {status: 404, body: {error: '없는 요청입니다.'}};
       const json = (status: number, body: any) => { response = {status, body}; };

@@ -288,7 +288,7 @@ test('help usage screenshots are collapsed, lazy-loaded and available in local a
   for(const image of images){
     const response=await fetch(url+image);assert.equal(response.status,200);assert.equal(response.headers.get('content-type'),'image/png');
     const expected=readFileSync(new URL('../docs/user/images/web/'+image.split('/').at(-1),import.meta.url));
-    assert.deepEqual(Buffer.from(await response.arrayBuffer()),expected);assert.deepEqual(readFileSync(new URL('../dist/site'+image,import.meta.url)),expected);
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()),expected);
   }
 });
 

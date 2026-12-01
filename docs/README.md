@@ -16,5 +16,4 @@
 기여자와 배포·릴리스 담당자를 위한 문서입니다.
 
 - [기여·개발 환경과 테스트](../CONTRIBUTING.md)
-- [웹 서비스 배포·운영](development/DEPLOYMENT.md)
 - [npm 패키지 릴리스](development/RELEASING.md)

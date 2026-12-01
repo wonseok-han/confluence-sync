@@ -21,7 +21,7 @@ import { collectMarkdown } from '../documents/catalog.js';
 import { buildIgnorer } from '../sync/ignore.js';
 
 const keys = connectionKeys;
-export type Imported = { env: Settings; content: string; source: string };
+type Imported = { env: Settings; content: string; source: string };
 type Imports = Map<string, Imported>;
 type Settings = Record<string, string>;
 type ReceiveFormat='markdown'|'obsidian';
@@ -124,8 +124,8 @@ async function prepare(input: unknown, imports: Imports): Promise<Prepared> {
 }
 
 
-export function createWebSync(runner: SyncRunner = runSyncCLI, initialImports: [string, Imported][] = []) {
-  const imports: Imports = new Map(initialImports);
+export function createWebSync(runner: SyncRunner = runSyncCLI) {
+  const imports: Imports = new Map();
   let job: Job | null = null;
   let plan: { id: string; prepared: Prepared } | null = null;
   let locked = false;
@@ -192,7 +192,6 @@ export function createWebSync(runner: SyncRunner = runSyncCLI, initialImports: [
     return current;
   };
   return {
-    connectionImports: () => [...imports] as [string, Imported][],
     running,
     diff: async (input: unknown) => {
       if(running())throw new Error('다른 작업이 진행 중입니다.');
