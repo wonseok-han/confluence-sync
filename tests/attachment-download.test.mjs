@@ -66,6 +66,12 @@ test('unverified HTTPS destinations, cleartext or other scoped tenants receive n
   await assert.rejects(client(gateway + '/wiki').downloadAttachment('https://api.atlassian.com/ex/confluence/separate-tenant' + download), /신뢰할 수 없는/);
 });
 
+test('the scoped gateway must be configured with a tenant and its documented origin', async t => {
+  responses(t, []);
+  await assert.rejects(client('https://api.atlassian.com/wiki').downloadAttachment(download), /테넌트 주소/);
+  await assert.rejects(client('https://api.atlassian.com:8443/ex/confluence/fixture-tenant/wiki').downloadAttachment(download), /테넌트 주소/);
+});
+
 test('each redirect destination must remain trusted HTTPS or supported media', async t => {
   for (const [base, target] of [
     [site, 'https://separate.example.invalid' + download],

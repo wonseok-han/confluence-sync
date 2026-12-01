@@ -40,7 +40,7 @@ const ATTACHMENT_GATEWAY = 'api.atlassian.com';
 
 /** The gateway shares an origin across tenants, so its path is part of the credential boundary. */
 function attachmentTenantPath(base: URL): string | undefined {
-  if (base.hostname !== ATTACHMENT_GATEWAY) return;
+  if (base.hostname.replace(/\.$/, '') !== ATTACHMENT_GATEWAY) return;
   const tenant = base.pathname.match(/^(\/ex\/confluence\/[A-Za-z0-9-]+)\/wiki\/?$/)?.[1];
   if (base.origin !== 'https://api.atlassian.com' || !tenant) throw new Error('첨부 다운로드에 사용할 Confluence 테넌트 주소를 확인하세요.');
   return tenant;
