@@ -22,10 +22,14 @@ export async function localConfluence(root) {
   const server = createServer(async (request, response) => {
     const reply = (value, status = 200) => response.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(value));
     try {
-      assert.equal(request.headers.authorization, 'Basic ' + Buffer.from('fixture@example.invalid:fixture-token').toString('base64'));
       const url = new URL(request.url, origin);
       const path = url.pathname;
       calls.push([request.method, path]);
+      if (request.method === 'GET' && path === '/fixture-media/pulled.png') {
+        assert.equal(request.headers.authorization, undefined);
+        return response.writeHead(200).end(download);
+      }
+      assert.equal(request.headers.authorization, 'Basic ' + Buffer.from('fixture@example.invalid:fixture-token').toString('base64'));
       if (request.method === 'GET') {
         if (path === '/wiki/api/v2/spaces') return reply({ results: [{ id: 'space', homepageId: '100' }] });
         if (path === '/wiki/api/v2/pages') return reply({ results: pages });
@@ -42,7 +46,9 @@ export async function localConfluence(root) {
           return reply({ results: [{ title: 'pulled.png', _links: { download: '/download/attachments/101/pulled.png' } }] });
         }
         if (path === '/wiki/rest/api/content/102/child/attachment' && url.searchParams.get('filename') === 'send.png') return reply({ results: [] });
-        if (path === '/wiki/download/attachments/101/pulled.png') return response.writeHead(200).end(download);
+        if (path === '/wiki/download/attachments/101/pulled.png') {
+          return response.writeHead(302, { Location: 'https://api.media.atlassian.com/file/fixture/binary' }).end();
+        }
       } else if (request.method === 'POST') {
         const chunks = [];
         for await (const chunk of request) chunks.push(chunk);
