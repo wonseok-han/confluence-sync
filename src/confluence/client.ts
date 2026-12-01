@@ -34,6 +34,25 @@ export class ConfluenceDownloadError extends Error {
   constructor(readonly status: number, statusText: string, path: string) { super(`download ${status} ${statusText}\n${path}`); }
 }
 
+const ATTACHMENT_REDIRECTS = new Set([301, 302, 303, 307, 308]);
+const ATTACHMENT_MEDIA_ORIGINS = new Set(['https://api.media.atlassian.com', 'https://media-cdn.atlassian.com']);
+const ATTACHMENT_GATEWAY = 'api.atlassian.com';
+
+/** The gateway shares an origin across tenants, so its path is part of the credential boundary. */
+function attachmentTenantPath(base: URL): string | undefined {
+  if (base.hostname !== ATTACHMENT_GATEWAY) return;
+  const tenant = base.pathname.match(/^(\/ex\/confluence\/[A-Za-z0-9-]+)\/wiki\/?$/)?.[1];
+  if (base.origin !== 'https://api.atlassian.com' || !tenant) throw new Error('첨부 다운로드에 사용할 Confluence 테넌트 주소를 확인하세요.');
+  return tenant;
+}
+
+function inAttachmentTenant(path: string, tenant: string): boolean {
+  // Keep the gateway's routing prefix unambiguous after URL decoding.
+  return path.startsWith(`${tenant}/wiki/`)
+    && !/%(?:25)*(?:2f|5c)/i.test(path)
+    && !path.split('/').some(segment => /^(?:\.|%(?:25)*2e){1,2}$/i.test(segment));
+}
+
 export function createClient(cfg: ConfluenceConfig, opts: ClientOpts) {
   const authHeader = () => 'Basic ' + Buffer.from(`${cfg.email}:${cfg.token}`).toString('base64');
 
@@ -307,10 +326,40 @@ export function createClient(cfg: ConfluenceConfig, opts: ClientOpts) {
 
   /** 첨부 바이너리 다운로드. */
   async function downloadAttachment(downloadPath: string): Promise<Buffer> {
-    const url = downloadPath.startsWith('http') ? downloadPath : `${cfg.baseUrl}${downloadPath}`;
-    const res = await fetch(url, { headers: { Authorization: authHeader() } });
-    if (!res.ok) throw new ConfluenceDownloadError(res.status, res.statusText, downloadPath);
-    return Buffer.from(await res.arrayBuffer());
+    const base = new URL(cfg.baseUrl);
+    if (base.protocol !== 'https:' || base.username || base.password || base.search || base.hash || ATTACHMENT_MEDIA_ORIGINS.has(base.origin)) {
+      throw new Error('첨부 다운로드에 사용할 Confluence HTTPS 주소를 확인하세요.');
+    }
+    const tenant = attachmentTenantPath(base);
+    const link = downloadPath.trim();
+    if (!link) throw new Error('첨부 다운로드 주소가 비어 있습니다.');
+    // Metadata may use a wiki-root path or a path relative to the configured API base.
+    const path = tenant && link.startsWith('/wiki/') ? tenant + link : link.replace(/^\/(?=(?:download|rest\/api|api\/v2)\/)/, '');
+    const baseDirectory = new URL(base.href);
+    baseDirectory.pathname = base.pathname.replace(/\/?$/, '/');
+    let url = new URL(path, baseDirectory);
+    let useAuth = true;
+    for (let redirects = 0; redirects <= 20; redirects++) {
+      const trusted = url.origin === base.origin && (!tenant || inAttachmentTenant(url.pathname, tenant));
+      const media = redirects > 0 && ATTACHMENT_MEDIA_ORIGINS.has(url.origin);
+      if (url.protocol !== 'https:' || url.username || url.password || (!trusted && !media)) {
+        throw new Error('신뢰할 수 없는 첨부 다운로드 주소입니다.');
+      }
+      useAuth &&= trusted;
+      const res = await fetch(url.href, {
+        redirect: 'manual',
+        headers: useAuth ? { Authorization: authHeader() } : {},
+      });
+      const location = ATTACHMENT_REDIRECTS.has(res.status) ? res.headers.get('location') : null;
+      if (location) {
+        await res.body?.cancel();
+        url = new URL(location, url);
+        continue;
+      }
+      if (!res.ok) throw new ConfluenceDownloadError(res.status, res.statusText, downloadPath);
+      return Buffer.from(await res.arrayBuffer());
+    }
+    throw new Error('첨부 다운로드 리디렉션 횟수가 너무 많습니다.');
   }
 
   // ---- 폴더(README 없는 디렉토리 컨테이너) ----

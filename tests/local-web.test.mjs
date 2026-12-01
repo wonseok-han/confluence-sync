@@ -23,7 +23,7 @@ test('CLI uses the existing workspace for Fetch, selected Push and YAML-preservi
   await cli(root, fixture.processEnv, 'pull', '--remote-only');
   await cli(root, fixture.processEnv, 'pull', '--remote-only');
   fixture.check();
-  assert.equal(fixture.calls.filter(([method, path]) => method === 'GET' && path.endsWith('/pulled.png')).length, 1);
+  assert.equal(fixture.calls.filter(([method, path]) => method === 'GET' && path === '/fixture-media/pulled.png').length, 1);
 });
 
 test('local HTTP server runs Fetch, preview, selected Push and YAML-preserving Pull in the CLI child', async t => {
@@ -73,7 +73,7 @@ test('local HTTP server runs Fetch, preview, selected Push and YAML-preserving P
   await job('pull', { ...body, remoteOnly: true, format: 'obsidian' });
   await job('pull', { ...body, remoteOnly: true, format: 'obsidian' });
   fixture.check();
-  assert.equal(fixture.calls.filter(([method, path]) => method === 'GET' && path.endsWith('/pulled.png')).length, 1);
+  assert.equal(fixture.calls.filter(([method, path]) => method === 'GET' && path === '/fixture-media/pulled.png').length, 1);
 });
 
 test('web rejects retired modes and external bind options before starting', async t => {
