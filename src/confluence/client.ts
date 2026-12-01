@@ -48,9 +48,15 @@ function attachmentTenantPath(base: URL): string | undefined {
 
 function inAttachmentTenant(path: string, tenant: string): boolean {
   // Keep the gateway's routing prefix unambiguous after URL decoding.
-  return path.startsWith(`${tenant}/wiki/`)
-    && !/%(?:25)*(?:2f|5c)/i.test(path)
-    && !path.split('/').some(segment => /^(?:\.|%(?:25)*2e){1,2}$/i.test(segment));
+  if (!path.startsWith(`${tenant}/wiki/`)) return false;
+  return path.split('/').every(segment => {
+    while (/%[0-9a-f]{2}/i.test(segment)) {
+      // Decode one layer at a time while keeping segment boundaries fixed.
+      segment = segment.replace(/%([0-9a-f]{2})/gi, (_, hex) => String.fromCharCode(Number.parseInt(hex, 16)));
+      if (segment === '.' || segment === '..' || /[/\\]/.test(segment)) return false;
+    }
+    return true;
+  });
 }
 
 export function createClient(cfg: ConfluenceConfig, opts: ClientOpts) {

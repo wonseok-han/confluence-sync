@@ -34,8 +34,10 @@ test('attachment download authenticates normal relative, root-relative and absol
 
 test('the configured scoped gateway preserves the tenant for both relative link forms and absolute links', async t => {
   const links = ['/download/demo.png', download, gateway + download];
-  responses(t, links.map(() => ({ url: gateway + download, trusted: true })));
+  const encodedName = gateway + '/wiki/download/two%20words.png';
+  responses(t, [...links.map(() => ({ url: gateway + download, trusted: true })), { url: encodedName, trusted: true }]);
   for (const link of links) assert.deepEqual(await client(gateway + '/wiki').downloadAttachment(link), Buffer.from(bytes));
+  assert.deepEqual(await client(gateway + '/wiki').downloadAttachment(encodedName), Buffer.from(bytes));
 });
 
 test('a trusted relative redirect keeps authorization and supported media redirects omit it', async t => {
